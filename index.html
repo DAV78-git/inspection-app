@@ -323,6 +323,10 @@ const TYPES = {
     r:["Gel appât insecticide","Traitement insecticide","Nettoyage"] },
   Oiseaux:     { e:"🐦", c:"#0891b2", subs:["Pigeons","Moineaux","Étourneaux","Autre"], sp:{},
     r:["Gel répulsif","Pics anti-pigeons (Ultra 1/2)","Effarouchement","Prédation biologique","Capture (cage)"] },
+  // Moyen de lutte en place (ou absent) inadapté : sous-type = problème, « Nuisible visé » = cible
+  Dispositif:  { e:"🪤", c:"#334155", subs:["Aucun dispositif","Inadapté","Mal placé","Insuffisant","Défectueux"], sp:{},
+    cibles:["Rongeurs","Insectes rampants","Insectes volants","IPS","Oiseaux","Autres"],
+    r:["Poser des postes d'appâtage sécurisés","Poser des pièges mécaniques","Poser des pièges connectés","Installer un désinsectiseur à plaque glu","Installer des pièges à phéromones","Déplacer le dispositif","Remplacer le dispositif","Densifier le maillage de dispositifs","Mettre à jour le plan d'implantation"] },
   Herméticité: { e:"🚪", c:"#059669", subs:[], sp:{}, r:["Bas de porte","Flexi-Armour","Colmatage Multiseal","Conestop","Bernatom"] },
   Entretien:   { e:"🧹", c:"#ca8a04", subs:[], sp:{}, r:["Entretenir végétation","Nettoyage régulier","Deep cleaning"] },
   Stockage:    { e:"📦", c:"#9333ea", subs:[], sp:{}, r:["Améliorer stockage","Rotation des stocks","Mise sous film"] },
@@ -1325,6 +1329,7 @@ function openConstatDetail(constatId) {
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
       <span style="background:#111;color:#fff;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex:0 0 auto">${(c.num!=null?c.num:(S.constats.indexOf(c)+1))}</span><span style="background:${t.c};color:#fff;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:600">${esc(c.type)}</span>
       ${c.subtype?`<span style="color:${t.c};font-size:13px">▸ ${esc(c.subtype)}</span>`:""}
+      ${c.species?`<span style="color:#6b7280;font-size:12px">(${esc(c.species)})</span>`:""}
       <span style="margin-left:auto;display:inline-flex;align-items:center;gap:5px;background:${(PRIOS[c.priority]?.c||'#dc2626')}1a;color:${PRIOS[c.priority]?.c||'#dc2626'};padding:4px 9px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap">${PRIOS[c.priority]?.e||"🔴"} ${esc(PRIOS[c.priority]?.l||"")}</span>
     </div>
     ${c.photos?.some(Boolean)?`<div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">${c.photos.map((ph,i)=>ph?`<img src="${ph}" onclick="openConstatPhoto('${c.id}',${i})" style="width:104px;height:78px;object-fit:cover;border-radius:8px;cursor:pointer">`:``).join("")}</div>`:""}
@@ -1388,8 +1393,8 @@ function buildConstatForm(type, existing) {
     </div>
     ${ti.subs.length?`<div style="margin-bottom:14px"><label class="lbl">Sous-type</label>
       <div id="cf-subs" style="margin-top:6px">${ti.subs.map(s=>`<button type="button" class="chip ${_subtype===s?"active":""}" style="${_subtype===s?`background:${ti.c};color:#fff;border-color:${ti.c}`:""}" onclick="setCstatSubtype('${s}','${type}')">${esc(s)}</button>`).join("")}</div></div>`:""}
-    <div id="cf-species-wrap" style="margin-bottom:14px;${(!_subtype||!ti.sp[_subtype]?.length)?"display:none":""}">
-      <label class="lbl">Espèce</label><div id="cf-species" style="margin-top:6px"></div>
+    <div id="cf-species-wrap" style="margin-bottom:14px;${(!ti.cibles&&(!_subtype||!ti.sp[_subtype]?.length))?"display:none":""}">
+      <label class="lbl">${ti.cibles?"Nuisible visé":"Espèce"}</label><div id="cf-species" style="margin-top:6px"></div>
     </div>
     <div style="margin-bottom:14px"><label class="lbl" for="cf-num">Numéro du constat</label>
       <input class="inp" id="cf-num" type="number" min="1" inputmode="numeric"
@@ -1417,7 +1422,26 @@ function buildConstatForm(type, existing) {
         <button type="button" class="btn-r" style="padding:0 14px;flex-shrink:0" onclick="addCustomReco()">+</button>
       </div>
     </div>`;
-  if (_subtype) renderSpeciesChips(type);
+  if (_subtype || ti.cibles) renderSpeciesChips(type);
+  _obsAuto = existing ? "" : texteDispositif(type);
+}
+// Constat « Dispositif » : texte d'observation proposé (modifiable), comme dans PestManager Pro
+let _obsAuto = "";
+const PHRASES_DISPO = {
+  "Aucun dispositif": c => c ? `Aucun dispositif contre les ${c.toLowerCase()} dans cette zone sensible.` : "Aucun dispositif dans cette zone sensible.",
+  "Inadapté":         c => c ? `Dispositif inadapté contre les ${c.toLowerCase()} : ` : "Dispositif inadapté : ",
+  "Mal placé":        c => c ? `Dispositif contre les ${c.toLowerCase()} mal placé : ` : "Dispositif mal placé : ",
+  "Insuffisant":      c => c ? `Dispositifs contre les ${c.toLowerCase()} en nombre insuffisant pour cette zone.` : "Dispositifs en nombre insuffisant pour cette zone.",
+  "Défectueux":       c => c ? `Dispositif contre les ${c.toLowerCase()} défectueux : ` : "Dispositif défectueux : ",
+};
+function texteDispositif(type) {
+  if (type !== "Dispositif" || !_subtype || !PHRASES_DISPO[_subtype]) return "";
+  return PHRASES_DISPO[_subtype](_species === "Autres" ? "autres nuisibles" : _species);
+}
+function proposerObsDispositif(type) {
+  const obs = document.getElementById("cf-obs"); if (!obs || type !== "Dispositif") return;
+  const auto = texteDispositif(type);
+  if (!obs.value.trim() || obs.value === _obsAuto) { obs.value = auto; _obsAuto = auto; }
 }
 function buildRecosHTML(list) {
   const all = [...list,..._recos.filter(r=>!list.includes(r))];
@@ -1426,26 +1450,29 @@ function buildRecosHTML(list) {
   </button>`).join("");
 }
 function setCstatSubtype(s,type) {
-  _subtype=s; _species=""; const ti=TYPES[type];
+  _subtype=s; const ti=TYPES[type]; if (!ti.cibles) _species="";
   document.querySelectorAll("#cf-subs .chip").forEach(btn=>{
     const a=btn.textContent===s; btn.classList.toggle("active",a);
     btn.style.background=a?ti.c:""; btn.style.color=a?"#fff":""; btn.style.borderColor=a?ti.c:"";
   });
   renderSpeciesChips(type);
+  proposerObsDispositif(type);
 }
 function renderSpeciesChips(type) {
   const ti=TYPES[type]; const wrap=document.getElementById("cf-species-wrap");
-  const sp=ti.sp[_subtype]||[];
+  const sp=ti.cibles||ti.sp[_subtype]||[];
   if (!sp.length) { wrap.style.display="none"; return; }
   wrap.style.display="block";
   document.getElementById("cf-species").innerHTML=sp.map(s=>`<button type="button" class="chip ${_species===s?"active":""}" style="${_species===s?`background:${ti.c};color:#fff;border-color:${ti.c}`:""}" onclick="setCstatSpecies('${s}','${type}')">${esc(s)}</button>`).join("");
 }
 function setCstatSpecies(s,type) {
-  _species=s; const ti=TYPES[type];
+  _species=(TYPES[type].cibles && _species===s) ? "" : s; const ti=TYPES[type]; // nuisible visé : un 2e appui le retire
+  s=_species;
   document.querySelectorAll("#cf-species .chip").forEach(btn=>{
     const a=btn.textContent===s; btn.classList.toggle("active",a);
     btn.style.background=a?ti.c:""; btn.style.color=a?"#fff":""; btn.style.borderColor=a?ti.c:"";
   });
+  proposerObsDispositif(type);
 }
 function setCstatPriority(i) {
   _priority=i;
