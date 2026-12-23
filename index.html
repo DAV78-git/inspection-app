@@ -627,6 +627,7 @@ function renderHome() {
       <div style="display:flex;gap:6px;flex-shrink:0">
         <button type="button" class="btn-g" style="padding:6px 10px;font-size:12px" onclick="window.generateReportTarget('${i.id}')">PDF</button>
         <button type="button" class="btn-r" style="padding:6px 10px;font-size:12px" onclick="reopenInspection('${i.id}')">Modifier</button>
+        <button type="button" class="btn-g" style="padding:6px 10px;font-size:12px;color:#dc2626;border-color:#dc2626" onclick="deleteDoneInsp('${i.id}')" aria-label="Supprimer">🗑</button>
       </div>
     </div>`).join("");
 }
@@ -656,6 +657,14 @@ function doImport(input) {
     } catch(err) { alert("Fichier invalide"); }
   };
   fr.readAsText(file); input.value = "";
+}
+// Supprimer une inspection terminée directement depuis l'accueil (le client et ses plans sont conservés)
+function deleteDoneInsp(id) {
+  const i = S.inspections.find(x => x.id===id); if (!i) return;
+  if (!confirm(`Supprimer définitivement l'inspection "${i.clientName}" du ${fmt(i.date)} (${i.constatsCount||0} constats) ?\n\nLe client et ses plans sont conservés. Pensez à exporter une sauvegarde avant si besoin.`)) return;
+  S.inspections = S.inspections.filter(x => x.id!==id);
+  if (S.activeInsp && S.activeInsp.id===id) { S.activeInsp=null; S.constats=[]; S.selPlanId=null; }
+  persist(); toast("Inspection supprimée"); renderHome();
 }
 function reopenInspection(id) {
   const i = S.inspections.find(x => x.id===id); if (!i) return;
